@@ -21,13 +21,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import REFRESH_INTERVAL, SERVICE_DATA_UUID, STARTUP_GRACE
-from .tagcrypto import (
-    MAX_CLOCK_SKEW,
-    REPLAY_WINDOW_INTERVALS,
-    TagAdvert,
-    TagMatcher,
-    parse_advert,
-)
+from .tagcrypto import MAX_CLOCK_SKEW, TagAdvert, TagMatcher, parse_advert
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,11 +58,10 @@ class TagTracker:
         self.matcher = matcher
         self._started = monotonic_time_coarse()
         self.sighting: Sighting | None = None
-        # Correctly signed adverts dropped because the tag's clock was too far from now, or ran
-        # backwards while unset.
+        # Correctly signed adverts dropped because the tag's clock was too far from now.
         self.stale_adverts = 0
-        # Newest counter seen while the tag's clock is unset (after a battery change).
-        self._unset_clock_high: int | None = None
+        # Of those, how many came from a tag whose clock was reset (new battery).
+        self.unset_clock_adverts = 0
         self._listeners: list[CALLBACK_TYPE] = []
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -132,20 +125,21 @@ class TagTracker:
             return None
         if not self.matcher.is_fresh(advert, _wall_time()):
             self.stale_adverts += 1
-            if self.stale_adverts == 1:
+            if advert.clock_unset:
+                self.unset_clock_adverts += 1
+                if self.unset_clock_adverts == 1:
+                    _LOGGER.warning(
+                        "This tag's clock was reset, probably by a new battery. It will be "
+                        "recognised again once your phone has set it, usually within minutes "
+                        "of the phone being nearby"
+                    )
+            elif self.stale_adverts - self.unset_clock_adverts == 1:
                 _LOGGER.warning(
                     "Ignoring a signed advert whose tag clock is more than %s hours from now; "
                     "check Home Assistant's clock, or this may be a replayed recording",
                     MAX_CLOCK_SKEW // 3600,
                 )
             return None
-        if advert.clock_unset:
-            # No real time to compare with, so compare with the newest advert seen from this tag.
-            high = self._unset_clock_high
-            if high is not None and advert.aging_counter < high - REPLAY_WINDOW_INTERVALS:
-                self.stale_adverts += 1
-                return None
-            self._unset_clock_high = max(high or 0, advert.aging_counter)
         return advert
 
     def _describe_source(self, source: str) -> tuple[str, str | None]:

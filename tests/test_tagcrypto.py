@@ -127,8 +127,9 @@ def test_reset_clock_after_battery_change(keys: TagKeys) -> None:
     assert advert.clock_unset
     assert advert.aging_counter == 0x000123
     assert not parse_advert(bytes.fromhex(ADVERT_HEX)).clock_unset
-    # Years from real time, but accepted: the tracker guards these against running backwards.
-    assert TagMatcher(keys).matches(advert, ADVERT_TIME)
+    # Correctly signed, but with no real time to check it could be a recording: rejected.
+    assert TagMatcher(keys).signature_ok(advert)
+    assert not TagMatcher(keys).matches(advert, ADVERT_TIME)
 
 
 def test_signature_alone_matches_when_pool_changes() -> None:

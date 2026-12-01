@@ -39,7 +39,6 @@ from .conftest import (
     KEY,
     OTHER_POOL_ADVERT_HEX,
     RESET_CLOCK_ADVERT_HEX,
-    RESET_CLOCK_OLDER_ADVERT_HEX,
     SEED,
 )
 
@@ -178,24 +177,15 @@ async def test_replayed_old_advert_ignored(
 async def test_tag_with_reset_clock(
     hass: HomeAssistant, clock: Clock, entry: MockConfigEntry
 ) -> None:
-    """After a battery change the tag's clock reads 2020; it still counts as present."""
+    """After a battery change the tag's clock reads 2020 until the phone sets it."""
     inject(clock, RESET_CLOCK_ADVERT_HEX)
-    await hass.async_block_till_done()
-    assert hass.states.get(PRESENCE).state == STATE_ON
-    assert hass.states.get(BATTERY_LEVEL).state == "full"
-
-    await tick(hass, clock, 620)
-    assert hass.states.get(PRESENCE).state == STATE_OFF
-
-    # A recording from earlier on that unset clock is rejected...
-    inject(clock, RESET_CLOCK_OLDER_ADVERT_HEX, address="5C:00:00:00:00:03")
     await hass.async_block_till_done()
     await tick(hass, clock, 31)
     assert hass.states.get(PRESENCE).state == STATE_OFF
-    assert entry.runtime_data.stale_adverts >= 1  # counted at each re-check of HA's history
+    assert entry.runtime_data.unset_clock_adverts >= 1
 
-    # ...while the tag itself, back in range, is accepted.
-    inject(clock, RESET_CLOCK_ADVERT_HEX, address="5C:00:00:00:00:04")
+    # Once the phone has set the clock, the tag is recognised again.
+    inject(clock, ADVERT_HEX, address="5C:00:00:00:00:04")
     await hass.async_block_till_done()
     assert hass.states.get(PRESENCE).state == STATE_ON
 

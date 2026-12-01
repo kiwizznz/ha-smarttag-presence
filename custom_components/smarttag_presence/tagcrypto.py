@@ -38,9 +38,10 @@ DEFAULT_POOL_SIZE = 2000
 # How far a tag's own clock (the aging counter) may be from now. Tags drift by minutes; this stops
 # a recorded advert from being replayed hours later.
 MAX_CLOCK_SKEW = 2 * 3600
-REPLAY_WINDOW_INTERVALS = MAX_CLOCK_SKEW // AGING_INTERVAL
-# A new battery restarts a tag's clock from zero until the owner's phone sets it again. Genuine
-# clocks are years past 1 Jan 2024, so any earlier counter means the clock is unset.
+# A new battery restarts a tag's clock from zero until the owner's phone sets it again (within
+# minutes when the phone is nearby). Genuine clocks are years past 1 Jan 2024, so any earlier
+# counter means the clock is unset. Such adverts are rejected: with no real time to check
+# against, a recording made then could be replayed at any later time.
 UNSET_CLOCK_LIMIT = (1704067200 - AGING_EPOCH) // AGING_INTERVAL
 
 BATTERY_LEVELS = ("very_low", "low", "medium", "full")
@@ -217,11 +218,8 @@ class TagMatcher:
     def is_fresh(advert: TagAdvert, now: float) -> bool:
         """Whether the tag's clock is within MAX_CLOCK_SKEW of `now` (Unix time).
 
-        A tag whose clock is unset (new battery) can't be compared with real time, so it passes
-        here; TagTracker instead rejects such adverts if they run backwards.
+        An unset clock (new battery, not yet set by the owner's phone) is never fresh.
         """
-        if advert.clock_unset:
-            return True
         middle_of_interval = advert.aging_time + AGING_INTERVAL / 2
         return abs(middle_of_interval - now) <= MAX_CLOCK_SKEW
 

@@ -27,6 +27,7 @@ async def async_get_config_entry_diagnostics(
         "present": tracker.present,
         "last_seen": tracker.last_seen.isoformat() if tracker.last_seen else None,
         "stale_adverts_rejected": tracker.stale_adverts,
+        "unset_clock_adverts_rejected": tracker.unset_clock_adverts,
         "sighting": None
         if sighting is None
         else {
