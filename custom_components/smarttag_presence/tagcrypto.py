@@ -22,7 +22,9 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import hmac
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,6 +35,9 @@ ADVERT_LENGTH = 20
 AGING_EPOCH = 1593648000
 AGING_INTERVAL = 900
 DEFAULT_POOL_SIZE = 2000
+# How far a tag's own clock (the aging counter) may be from now. Tags drift by minutes; this stops
+# a recorded advert from being replayed hours later.
+MAX_CLOCK_SKEW = 2 * 3600
 
 BATTERY_LEVELS = ("very_low", "low", "medium", "full")
 TAG_STATES = {
@@ -191,16 +196,31 @@ class TagMatcher:
         self._pool = privacy_id_pool(keys)
         _, self._signing_key = derive_subkeys(keys)
 
+    def in_pool(self, advert: TagAdvert) -> bool:
+        """Whether the privacy ID is one this tag's current pool can produce (for diagnostics)."""
+        return advert.privacy_id in self._pool
+
     def signature_ok(self, advert: TagAdvert) -> bool:
         expected = _aes_cbc_pkcs7(self._signing_key, self._iv, advert.raw[:16])[:4]
-        return expected == advert.signature
+        return hmac.compare_digest(expected, advert.signature)
 
-    def matches(self, advert: TagAdvert) -> bool:
-        """True when the privacy ID is in the pool or the signature checks out.
+    @staticmethod
+    def is_fresh(advert: TagAdvert, now: float) -> bool:
+        """Whether the tag's clock is within MAX_CLOCK_SKEW of `now` (Unix time)."""
+        middle_of_interval = advert.aging_time + AGING_INTERVAL / 2
+        return abs(middle_of_interval - now) <= MAX_CLOCK_SKEW
 
-        The signature needs only the key and the IV, so it keeps working if the pool is reissued.
+    def matches(self, advert: TagAdvert, now: float | None = None) -> bool:
+        """True for an advert signed with this tag's key whose clock is current.
+
+        The signature covers bytes 0-15, including the aging counter, so a recorded advert can't be
+        re-dated, and the clock check makes recordings useless after MAX_CLOCK_SKEW. A live relay
+        of the tag's broadcast can't be detected over Bluetooth. The pool isn't needed for
+        matching: the signature uses only the key and IV, so it also survives a reissued pool.
         """
-        return advert.privacy_id in self._pool or self.signature_ok(advert)
+        return self.signature_ok(advert) and self.is_fresh(
+            advert, time.time() if now is None else now
+        )
 
 
 @dataclass(frozen=True)
@@ -257,7 +277,14 @@ def tag_records_from_json(text: str) -> list[TagRecord]:
     try:
         data = json.loads(text)
     except (TypeError, ValueError) as err:
-        raise InvalidTagKeys(f"not valid JSON: {err}") from err
+        # Selecting all of the Raw JSON window can also pick up its title and buttons.
+        start, end = str(text).find("{"), str(text).rfind("}")
+        try:
+            data = json.loads(str(text)[start : end + 1]) if 0 <= start < end else None
+        except ValueError:
+            data = None
+        if data is None:
+            raise InvalidTagKeys(f"not valid JSON: {err}") from err
     if isinstance(data, dict) and isinstance(data.get("items"), list):
         candidates = data["items"]
     elif isinstance(data, list):

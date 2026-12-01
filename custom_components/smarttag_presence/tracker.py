@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -20,7 +21,14 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import REFRESH_INTERVAL, SERVICE_DATA_UUID, STARTUP_GRACE
-from .tagcrypto import TagAdvert, TagMatcher, parse_advert
+from .tagcrypto import MAX_CLOCK_SKEW, TagAdvert, TagMatcher, parse_advert
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _wall_time() -> float:
+    """Current Unix time, separate so tests can pin it."""
+    return dt_util.utcnow().timestamp()
 
 
 @dataclass
@@ -47,9 +55,11 @@ class TagTracker:
     def __init__(self, hass: HomeAssistant, matcher: TagMatcher, away_after: int) -> None:
         self.hass = hass
         self.away_after = away_after
-        self._matcher = matcher
+        self.matcher = matcher
         self._started = monotonic_time_coarse()
         self.sighting: Sighting | None = None
+        # Correctly signed adverts dropped because the tag's clock was too far from now.
+        self.stale_adverts = 0
         self._listeners: list[CALLBACK_TYPE] = []
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -109,7 +119,18 @@ class TagTracker:
         data = info.service_data.get(SERVICE_DATA_UUID)
         if data is None or (advert := parse_advert(data)) is None:
             return None
-        return advert if self._matcher.matches(advert) else None
+        if not self.matcher.signature_ok(advert):
+            return None
+        if not self.matcher.is_fresh(advert, _wall_time()):
+            self.stale_adverts += 1
+            if self.stale_adverts == 1:
+                _LOGGER.warning(
+                    "Ignoring a signed advert whose tag clock is more than %s hours from now; "
+                    "check Home Assistant's clock, or this may be a replayed recording",
+                    MAX_CLOCK_SKEW // 3600,
+                )
+            return None
+        return advert
 
     def _describe_source(self, source: str) -> tuple[str, str | None]:
         scanner = bluetooth.async_scanner_by_source(self.hass, source)

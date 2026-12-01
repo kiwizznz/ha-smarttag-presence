@@ -15,6 +15,10 @@ DEVICE_ID = "11111111-2222-3333-4444-555555555555"
 
 # A valid advert for these keys: state 0x12, aging counter 0x036ecc, pool entry 1, byte 12 0xc5.
 ADVERT_HEX = "12cc6e036d78f23f7b7fa80bc5000000dc0ce7e1"
+# Pool entry 2, state 0x11, counter 0x036ecd, byte 12 0xc6, signature computed with openssl.
+OTHER_POOL_ADVERT_HEX = "11cd6e0308933391e8f36ea6c60000003b4496b6"
+# Unix time inside the 15-minute interval of counter 0x036ecc (1 Dec 2026, 11:07:30 UTC).
+ADVERT_TIME = 1593648000 + 0x036ECC * 900 + 450
 
 
 def device_json(

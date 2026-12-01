@@ -7,6 +7,7 @@ import json
 import pytest
 
 from custom_components.smarttag_presence.tagcrypto import (
+    MAX_CLOCK_SKEW,
     InvalidTagKeys,
     TagKeys,
     TagMatcher,
@@ -16,7 +17,15 @@ from custom_components.smarttag_presence.tagcrypto import (
     tag_records_from_json,
 )
 
-from .conftest import ADVERT_HEX, IV, KEY, SEED, device_json
+from .conftest import (
+    ADVERT_HEX,
+    ADVERT_TIME,
+    IV,
+    KEY,
+    OTHER_POOL_ADVERT_HEX,
+    SEED,
+    device_json,
+)
 
 
 @pytest.fixture
@@ -72,16 +81,44 @@ def test_matcher(keys: TagKeys) -> None:
     matcher = TagMatcher(keys)
     good = parse_advert(bytes.fromhex(ADVERT_HEX))
     assert matcher.signature_ok(good)
-    assert matcher.matches(good)
+    assert matcher.in_pool(good)
+    assert matcher.matches(good, ADVERT_TIME)
+    assert matcher.matches(parse_advert(bytes.fromhex(OTHER_POOL_ADVERT_HEX)), ADVERT_TIME)
 
-    # Same privacy ID, broken signature: still ours, by the pool.
+    # A valid ID from the pool is not enough: the signature must check out.
     bad_sig = parse_advert(bytes.fromhex(ADVERT_HEX[:32] + "00000000"))
-    assert not matcher.signature_ok(bad_sig)
-    assert matcher.matches(bad_sig)
+    assert matcher.in_pool(bad_sig)
+    assert not matcher.matches(bad_sig, ADVERT_TIME)
 
-    # Unknown privacy ID, broken signature: someone else's tag.
+    # Someone else's tag.
     stranger = parse_advert(bytes.fromhex("12cc6e030102030405060708c500000000000000"))
-    assert not matcher.matches(stranger)
+    assert not matcher.matches(stranger, ADVERT_TIME)
+
+
+def test_tampered_advert_rejected(keys: TagKeys) -> None:
+    """The signature covers the clock and flags, so a recording can't be re-dated or edited."""
+    matcher = TagMatcher(keys)
+    raw = bytearray(bytes.fromhex(ADVERT_HEX))
+    raw[1] += 4  # move the aging counter on an hour
+    assert not matcher.signature_ok(parse_advert(bytes(raw)))
+    raw = bytearray(bytes.fromhex(ADVERT_HEX))
+    raw[12] ^= 0x03  # change the battery bits
+    assert not matcher.signature_ok(parse_advert(bytes(raw)))
+
+
+@pytest.mark.parametrize(
+    ("offset", "expected"),
+    [
+        (0, True),
+        (MAX_CLOCK_SKEW - 900, True),  # a tag clock that has drifted is still accepted
+        (-(MAX_CLOCK_SKEW - 900), True),
+        (MAX_CLOCK_SKEW + 900, False),  # a recording replayed hours later
+        (-(MAX_CLOCK_SKEW + 900), False),
+    ],
+)
+def test_clock_must_be_current(keys: TagKeys, offset: int, expected: bool) -> None:
+    advert = parse_advert(bytes.fromhex(ADVERT_HEX))
+    assert TagMatcher(keys).matches(advert, ADVERT_TIME + offset) is expected
 
 
 def test_signature_alone_matches_when_pool_changes() -> None:
@@ -89,8 +126,8 @@ def test_signature_alone_matches_when_pool_changes() -> None:
     other_pool = TagKeys.from_strings(KEY, "CAcGBQQDAgE=", IV, 2000)
     advert = parse_advert(bytes.fromhex(ADVERT_HEX))
     matcher = TagMatcher(other_pool)
-    assert advert.privacy_id not in privacy_id_pool(other_pool)
-    assert matcher.matches(advert)
+    assert not matcher.in_pool(advert)
+    assert matcher.matches(advert, ADVERT_TIME)
 
 
 def test_url_safe_and_unpadded_base64() -> None:
@@ -128,6 +165,11 @@ def test_records_from_device_list_page() -> None:
 def test_records_from_bare_bled2d() -> None:
     records = tag_records_from_json(json.dumps(device_json()["bleD2D"]))
     assert records[0].device_id is None
+
+
+def test_records_with_text_around_the_json() -> None:
+    pasted = "Car tag\n" + json.dumps(device_json(), indent=2) + "\nClose"
+    assert [r.name for r in tag_records_from_json(pasted)] == ["Car tag"]
 
 
 def test_records_bad_json() -> None:

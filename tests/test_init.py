@@ -31,7 +31,15 @@ from custom_components.smarttag_presence.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 
-from .conftest import ADVERT_HEX, DEVICE_ID, IV, KEY, SEED
+from .conftest import (
+    ADVERT_HEX,
+    ADVERT_TIME,
+    DEVICE_ID,
+    IV,
+    KEY,
+    OTHER_POOL_ADVERT_HEX,
+    SEED,
+)
 
 pytestmark = pytest.mark.usefixtures("ha_ready")
 
@@ -44,16 +52,16 @@ LAST_SEEN = "sensor.car_tag_last_seen"
 SIGNAL = "sensor.car_tag_signal_strength"
 
 GARAGE_PROXY = "AA:BB:CC:11:22:33"
-# Pool entry 2 for the test keys (from openssl), with a dummy signature.
-OTHER_POOL_ADVERT = "11cd6e0308933391e8f36ea6c600000000000000"
+OTHER_POOL_ADVERT = OTHER_POOL_ADVERT_HEX
 STRANGER_ADVERT = "12cc6e030102030405060708c500000000000000"
 
 
 class Clock:
-    """Stands in for the tracker's monotonic clock."""
+    """Stands in for the tracker's monotonic clock and its wall clock."""
 
     def __init__(self) -> None:
         self.now = monotonic_time_coarse()
+        self.wall = float(ADVERT_TIME)
 
     def __call__(self) -> float:
         return self.now
@@ -62,7 +70,10 @@ class Clock:
 @pytest.fixture
 def clock() -> Generator[Clock]:
     fake = Clock()
-    with patch("custom_components.smarttag_presence.tracker.monotonic_time_coarse", fake):
+    with (
+        patch("custom_components.smarttag_presence.tracker.monotonic_time_coarse", fake),
+        patch("custom_components.smarttag_presence.tracker._wall_time", lambda: fake.wall),
+    ):
         yield fake
 
 
@@ -92,8 +103,9 @@ def inject(
 
 
 async def tick(hass: HomeAssistant, clock: Clock, seconds: float) -> None:
-    """Move both clocks forward so the tracker refreshes."""
+    """Move the clocks forward so the tracker refreshes."""
     clock.now += seconds
+    clock.wall += seconds
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
     await hass.async_block_till_done()
 
@@ -148,6 +160,26 @@ async def test_tag_heard(hass: HomeAssistant, clock: Clock, entry: MockConfigEnt
 
     # Signal strength changes constantly, so it starts disabled.
     assert er.async_get(hass).async_get(SIGNAL).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+async def test_replayed_old_advert_ignored(
+    hass: HomeAssistant, clock: Clock, entry: MockConfigEntry
+) -> None:
+    clock.wall += 3 * 3600  # a genuine advert, played back three hours after it was recorded
+    inject(clock, ADVERT_HEX)
+    await hass.async_block_till_done()
+    await tick(hass, clock, 31)
+    assert hass.states.get(PRESENCE).state == STATE_OFF
+    assert entry.runtime_data.stale_adverts > 0
+
+
+async def test_forged_signature_ignored(
+    hass: HomeAssistant, clock: Clock, entry: MockConfigEntry
+) -> None:
+    inject(clock, ADVERT_HEX[:32] + "00000000")  # a real ID from the pool, but not signed
+    await hass.async_block_till_done()
+    await tick(hass, clock, 31)
+    assert hass.states.get(PRESENCE).state == STATE_OFF
 
 
 async def test_other_tags_ignored(hass: HomeAssistant, clock: Clock, entry: MockConfigEntry) -> None:
@@ -221,6 +253,8 @@ async def test_diagnostics_hide_keys(
         assert secret not in text
     assert diag["present"] is True
     assert diag["sighting"]["battery"] == "low"
+    assert diag["sighting"]["privacy_id_in_pool"] is True
+    assert diag["stale_adverts_rejected"] == 0
 
 
 async def test_unload(hass: HomeAssistant, clock: Clock, entry: MockConfigEntry) -> None:

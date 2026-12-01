@@ -26,6 +26,7 @@ async def async_get_config_entry_diagnostics(
         },
         "present": tracker.present,
         "last_seen": tracker.last_seen.isoformat() if tracker.last_seen else None,
+        "stale_adverts_rejected": tracker.stale_adverts,
         "sighting": None
         if sighting is None
         else {
@@ -39,5 +40,6 @@ async def async_get_config_entry_diagnostics(
             "e2e_encryption": sighting.advert.e2e_encryption,
             "region": sighting.advert.region,
             "aging_time": sighting.advert.aging_time,
+            "privacy_id_in_pool": tracker.matcher.in_pool(sighting.advert),
         },
     }

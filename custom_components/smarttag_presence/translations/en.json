@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add a SmartTag",
-        "description": "Home Assistant needs three values from the tag's SmartThings record to recognise its Bluetooth broadcasts. Open {portal_url}, go to Devices, pick the tag and choose Raw JSON. Paste all of it, or copy the three values by hand.",
+        "description": "Home Assistant needs three values from the tag's SmartThings record to recognise its Bluetooth broadcasts. Open [SmartThings Advanced]({portal_url}), sign in, go to Devices, pick the tag and choose Raw JSON > View. Paste all of it, or copy the three values by hand.",
         "menu_options": {
           "paste": "Paste the tag's Raw JSON",
           "manual": "Type the values in"
@@ -11,14 +11,14 @@
       },
       "paste": {
         "title": "Paste the Raw JSON",
-        "description": "At {portal_url}, open Devices, pick the tag, choose Raw JSON and copy all of it.",
+        "description": "At [SmartThings Advanced]({portal_url}), open Devices, pick the tag, choose Raw JSON > View, then select all of it and copy. Text around the JSON is ignored.",
         "data": {
           "raw_json": "Raw JSON"
         }
       },
       "manual": {
         "title": "Type the values in",
-        "description": "Copy these from the tag's Raw JSON: bleD2D.encryptionKey, bleD2D.metadata.privacyIdSeed and bleD2D.metadata.privacyIdInitialVector.",
+        "description": "Copy these from the tag's Raw JSON at [SmartThings Advanced]({portal_url}): bleD2D.encryptionKey, bleD2D.metadata.privacyIdSeed and bleD2D.metadata.privacyIdInitialVector.",
         "data": {
           "name": "Name",
           "encryption_key": "Encryption key (encryptionKey)",
@@ -36,7 +36,7 @@
       },
       "reconfigure": {
         "title": "Update the tag's keys",
-        "description": "Paste the tag's current Raw JSON from {portal_url}. Use this after the tag has been reset or added to SmartThings again.",
+        "description": "Paste the tag's current Raw JSON from [SmartThings Advanced]({portal_url}). Use this after the tag has been reset or added to SmartThings again.",
         "data": {
           "raw_json": "Raw JSON"
         }

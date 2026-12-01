@@ -9,9 +9,9 @@ It never contacts SmartThings or any other cloud service: you copy each tag's ke
 everything after that is local.
 
 A SmartTag changes its Bluetooth address and broadcast ID every 15 minutes, so no stock
-integration can follow it. However, the tag's SmartThings record contains the keys it uses to make
-those IDs. This integration rebuilds the tag's pool of IDs from those keys and also checks each
-broadcast's signature, so it can pick out your tag among everyone else's.
+integration can follow it. However, the tag's SmartThings record contains the keys it uses to sign
+its broadcasts. This integration checks each broadcast's signature with those keys, so it can pick
+out your tag among everyone else's.
 
 Method: Yu et al., *Privacy Analysis of Samsung's Crowd-Sourced Bluetooth Location Tracking System*,
 USENIX Security 2024, §3.1 and §3.3, and the uTag wiki
@@ -49,25 +49,61 @@ restart Home Assistant.
 It needs Bluetooth working in Home Assistant: a local adapter or ESPHome Bluetooth proxies. The
 tests pass on Home Assistant 2026.10.4 and 2026.11.3.
 
+## Find your tag's keys
+
+Each tag needs three values that SmartThings keeps for it. You copy them once per tag, and nothing
+else is ever read from SmartThings.
+
+1. Open **[SmartThings Advanced](https://my.smartthings.com/advanced)** and sign in with the Samsung
+   account your tags belong to.
+2. Choose **Devices** in the menu. Your tags are listed under the names you gave them in the
+   SmartThings app.
+3. Click a tag's name. On its page, **Type** shows `BLE_D2D` and **Model** shows something like
+   `IM-SmartTag2-BLE-UWB`. That confirms it's a tag.
+4. Find the **Raw JSON** box and choose **View**.
+5. Click inside the JSON, select all of it (Ctrl+A, or Cmd+A on a Mac) and copy it. Any text
+   around the JSON, such as the window title, is ignored when you paste.
+
+If you would rather type the values in, these are the fields to copy from that JSON:
+
+| Field in Home Assistant | Where it is in the Raw JSON | What it looks like |
+| --- | --- | --- |
+| Encryption key | `bleD2D` > `encryptionKey` | 44 characters, ending in `=` |
+| Privacy ID seed | `bleD2D` > `metadata` > `privacyIdSeed` | 12 characters, usually starting `AAAAAA` |
+| Privacy ID initial vector | `bleD2D` > `metadata` > `privacyIdInitialVector` | 24 characters, ending in `==` |
+| Privacy ID pool size | `bleD2D` > `metadata` > `privacyIdPoolSize` | a number, usually `2000` |
+
+The relevant part of the JSON looks like this (values shortened):
+
+```json
+"bleD2D": {
+  "encryptionKey": "Xy3…Qk=",
+  "metadata": {
+    "privacyIdSeed": "AAAAAABx…=",
+    "privacyIdInitialVector": "Pq7…Zw==",
+    "privacyIdPoolSize": 2000
+  }
+}
+```
+
+**Treat these values like a password.** Anyone who has them can follow that tag. Don't post a Raw
+JSON in an issue or forum thread, because it also contains your account and location IDs. Home
+Assistant stores the keys in its config entries and removes them from diagnostics downloads, so keep
+your backups private.
+
 ## Add a tag
 
 Go to **Settings > Devices & services > Add integration > SmartTag Presence** and choose one of
 these:
 
-- **Paste the tag's Raw JSON.**
-  - Open https://my.smartthings.com/advanced, then **Devices**, pick the tag, and choose
-    **Raw JSON**.
-  - Copy all of it and paste it into the box.
-  - Repeat for each tag. If you paste JSON that holds several tags, you can choose which ones to
-    add.
-- **Type the values in.** Copy `bleD2D.encryptionKey`, `bleD2D.metadata.privacyIdSeed` and
-  `bleD2D.metadata.privacyIdInitialVector` from the Raw JSON.
+- **Paste the tag's Raw JSON** that you copied above.
+- **Type the values in**, using the table above.
 
-Each tag becomes its own device. **Configure** changes the away time. **Reconfigure** takes a new
-Raw JSON if a tag is reset and added to SmartThings again (its keys change).
+Repeat for each tag. Each one becomes its own device. If you paste JSON that holds several tags,
+you can choose which ones to add.
 
-The keys let anyone track the tag. Home Assistant stores them in its config entries, and they are
-removed from diagnostics downloads. Keep backups private.
+**Configure** changes how long a tag must go unheard before it counts as away. **Reconfigure**
+takes a fresh Raw JSON if a tag is reset or added to SmartThings again, because its keys change.
 
 ## Notes
 
@@ -81,9 +117,12 @@ removed from diagnostics downloads. Keep backups private.
 
 ## Use it responsibly
 
-Only add tags you own. Anyone who has a tag's keys can follow that tag, so don't share them. This
-project isn't affiliated with or endorsed by Samsung. The advert format comes from published
-research and could change with a firmware update.
+- Only add tags you own. Anyone who has a tag's keys can follow that tag, so don't share them.
+- Bluetooth presence can be faked by someone nearby relaying your tag's live broadcast. Each
+  broadcast must carry the tag's signature and a clock within 2 hours of now, so a recording
+  played back later is rejected. Even so, don't use this sensor to unlock doors or disarm alarms.
+- This project isn't affiliated with or endorsed by Samsung. The broadcast format comes from
+  published research and could change with a firmware update.
 
 ## Credits
 
