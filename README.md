@@ -3,10 +3,14 @@
 [![Validate](https://github.com/kiwizznz/ha-smarttag-presence/actions/workflows/validate.yml/badge.svg)](https://github.com/kiwizznz/ha-smarttag-presence/actions/workflows/validate.yml)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories/)
 
-A Home Assistant custom integration that recognises your own Samsung Galaxy SmartTags (SmartTag,
-SmartTag+, SmartTag2) through Home Assistant's Bluetooth adapters and ESPHome Bluetooth proxies.
-It never contacts SmartThings or any other cloud service: you copy each tag's keys in once, and
-everything after that is local.
+A Home Assistant custom integration that recognises your own Samsung Galaxy SmartTags through Home
+Assistant's Bluetooth adapters and ESPHome Bluetooth proxies. It never contacts SmartThings or any
+other cloud service: you copy each tag's keys in once, and everything after that is local.
+
+> **Early release.** Tested with the **SmartTag2** (five tags, with ESPHome Bluetooth proxies and
+> the Home Assistant host's own adapters), on Home Assistant 2026.10 and 2026.11. The original
+> SmartTag and the SmartTag+ use the same broadcast format according to the research below, but
+> haven't been tested yet. Reports in the issues, whether it works or not, are very welcome.
 
 A SmartTag changes its Bluetooth address and broadcast ID every 15 minutes, so no stock
 integration can follow it. However, the tag's SmartThings record contains the keys it uses to sign
