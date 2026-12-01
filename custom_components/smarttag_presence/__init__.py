@@ -38,13 +38,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTagConfigEntry) -> 
     # Building the ID pool is 2000 AES operations, so keep it off the event loop.
     matcher = await hass.async_add_executor_job(TagMatcher, keys)
     tracker = TagTracker(
-        hass, matcher, entry.options.get(CONF_AWAY_AFTER, DEFAULT_AWAY_AFTER)
+        hass, matcher, entry.options.get(CONF_AWAY_AFTER, DEFAULT_AWAY_AFTER), entry.title
     )
     entry.runtime_data = tracker
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Read Bluetooth history before the entities exist, so they start with the right state.
     tracker.async_start()
     entry.async_on_unload(tracker.async_stop)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 

@@ -111,19 +111,23 @@ async def tick(hass: HomeAssistant, clock: Clock, seconds: float) -> None:
     await hass.async_block_till_done()
 
 
-@pytest.fixture
-async def entry(hass: HomeAssistant, clock: Clock) -> MockConfigEntry:
-    # Put the proxy in a "Garage" area, so "heard by" reports the area name.
-    area = ar.async_get(hass).async_create("Garage")
+OFFICE_PROXY = "AA:BB:CC:44:55:66"
+
+
+def add_proxy(hass: HomeAssistant, source: str, area_name: str) -> None:
+    """Register a scanner device in an area, as ESPHome does for a Bluetooth proxy."""
+    area = ar.async_get(hass).async_get_or_create(area_name)
     proxy_entry = MockConfigEntry(domain="esphome")
     proxy_entry.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
         config_entry_id=proxy_entry.entry_id,
-        connections={(dr.CONNECTION_BLUETOOTH, GARAGE_PROXY)},
-        name="Garage proxy",
+        connections={(dr.CONNECTION_BLUETOOTH, source)},
+        name=f"{area_name} proxy",
     )
     dr.async_get(hass).async_update_device(device.id, area_id=area.id)
 
+
+async def setup_tag(hass: HomeAssistant) -> MockConfigEntry:
     tag_entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=DEVICE_ID,
@@ -143,6 +147,21 @@ async def entry(hass: HomeAssistant, clock: Clock) -> MockConfigEntry:
     return tag_entry
 
 
+@pytest.fixture
+async def entry(hass: HomeAssistant, clock: Clock) -> MockConfigEntry:
+    # Put the proxies in areas, so "heard by" reports the area name.
+    add_proxy(hass, GARAGE_PROXY, "Garage")
+    add_proxy(hass, OFFICE_PROXY, "Office")
+    return await setup_tag(hass)
+
+
+def enable_entity(hass: HomeAssistant, domain: str, key: str, object_id: str) -> None:
+    """Pre-create an enabled registry entry for an entity that is disabled by default."""
+    er.async_get(hass).async_get_or_create(
+        domain, DOMAIN, f"{DEVICE_ID}_{key}", suggested_object_id=object_id
+    )
+
+
 async def test_tag_heard(hass: HomeAssistant, clock: Clock, entry: MockConfigEntry) -> None:
     assert hass.states.get(PRESENCE).state == STATE_OFF
     assert hass.states.get(BATTERY_LEVEL).state == STATE_UNAVAILABLE
@@ -151,16 +170,92 @@ async def test_tag_heard(hass: HomeAssistant, clock: Clock, entry: MockConfigEnt
     await hass.async_block_till_done()
 
     assert hass.states.get(PRESENCE).state == STATE_ON
-    assert hass.states.get(PRESENCE).attributes["heard_by"] == "Garage"
+    # The room has its own sensor; keeping it off presence avoids a recorder row per change.
+    assert "heard_by" not in hass.states.get(PRESENCE).attributes
     assert hass.states.get(BATTERY_LEVEL).state == "low"
     assert hass.states.get(BATTERY_LOW).state == STATE_ON
     assert hass.states.get(TAG_STATE).state == "lost"
     assert hass.states.get(HEARD_BY).state == "Garage"
     assert hass.states.get(HEARD_BY).attributes["scanner"] == GARAGE_PROXY
-    assert hass.states.get(LAST_SEEN).state not in (STATE_UNAVAILABLE, "unknown")
 
-    # Signal strength changes constantly, so it starts disabled.
-    assert er.async_get(hass).async_get(SIGNAL).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    # Signal strength and last seen change often, so they start disabled.
+    for entity_id in (SIGNAL, LAST_SEEN):
+        assert er.async_get(hass).async_get(entity_id).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+async def test_starts_with_history_and_no_flicker(hass: HomeAssistant, clock: Clock) -> None:
+    """With the tag already in HA's history, entities start "on": no off/on blip, no replay burst."""
+    add_proxy(hass, GARAGE_PROXY, "Garage")
+    inject(clock, ADVERT_HEX)
+    states: list[str] = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda event: states.append(event.data["new_state"].state)
+        if event.data["entity_id"] == PRESENCE and event.data["new_state"]
+        else None,
+    )
+    await setup_tag(hass)
+    assert states == [STATE_ON]
+
+
+async def test_heard_by_waits_for_a_second_refresh(
+    hass: HomeAssistant, clock: Clock, entry: MockConfigEntry
+) -> None:
+    inject(clock, ADVERT_HEX)
+    await hass.async_block_till_done()
+    assert hass.states.get(HEARD_BY).state == "Garage"
+
+    # The tag's new address is first owned by the office proxy...
+    clock.now += 1
+    inject(clock, OTHER_POOL_ADVERT_HEX, address="5B:00:00:00:00:02", source=OFFICE_PROXY)
+    await hass.async_block_till_done()
+    await tick(hass, clock, 31)
+    assert hass.states.get(HEARD_BY).state == "Garage"  # one refresh is not enough
+
+    # ...and only once it is still there at the next refresh does Heard by move.
+    await tick(hass, clock, 31)
+    assert hass.states.get(HEARD_BY).state == "Office"
+
+
+async def test_last_seen_throttled_while_present(hass: HomeAssistant, clock: Clock) -> None:
+    add_proxy(hass, GARAGE_PROXY, "Garage")
+    enable_entity(hass, "sensor", "last_seen", "car_tag_last_seen")
+    await setup_tag(hass)
+    inject(clock, ADVERT_HEX)
+    await hass.async_block_till_done()
+    first = hass.states.get(LAST_SEEN).state
+
+    # Heard again a minute later: still present, so the value holds (fewer recorder rows).
+    await tick(hass, clock, 60)
+    inject(clock, ADVERT_HEX, address="4A:00:00:00:00:09")
+    await hass.async_block_till_done()
+    await tick(hass, clock, 31)
+    assert hass.states.get(LAST_SEEN).state == first
+
+    # After five minutes it moves on.
+    for _ in range(10):
+        await tick(hass, clock, 30)
+        inject(clock, ADVERT_HEX, address=f"4A:00:00:00:01:{_:02d}")
+        await hass.async_block_till_done()
+    moved = hass.states.get(LAST_SEEN).state
+    assert moved != first
+
+    # Once away, it shows the exact time it was last heard, and then holds still.
+    await tick(hass, clock, 620)
+    assert hass.states.get(PRESENCE).state == STATE_OFF
+    away_value = hass.states.get(LAST_SEEN).state
+    assert dt_util.parse_datetime(away_value) >= dt_util.parse_datetime(moved)
+    await tick(hass, clock, 300)
+    assert hass.states.get(LAST_SEEN).state == away_value
+
+
+async def test_no_deprecated_device_lookup(
+    hass: HomeAssistant, clock: Clock, entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    inject(clock, ADVERT_HEX)
+    await hass.async_block_till_done()
+    assert hass.states.get(HEARD_BY).state == "Garage"
+    assert "async_get_device" not in caplog.text
 
 
 async def test_replayed_old_advert_ignored(

@@ -15,6 +15,9 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from . import SmartTagConfigEntry
 from .entity import SmartTagEntity
 
+# Push-based: nothing is polled.
+PARALLEL_UPDATES = 0
+
 PRESENCE = BinarySensorEntityDescription(
     key="presence",
     name=None,
@@ -52,13 +55,6 @@ class SmartTagPresence(SmartTagEntity, BinarySensorEntity, RestoreEntity):
         if self.tracker.in_startup_grace and self._restored is not None:
             return self._restored
         return self.tracker.present
-
-    @property
-    def extra_state_attributes(self) -> dict[str, object] | None:
-        # Only slow-changing values here, so the recorder doesn't log a row every refresh.
-        if (sighting := self.tracker.sighting) is None:
-            return None
-        return {"heard_by": sighting.place}
 
 
 class SmartTagBatteryLow(SmartTagEntity, BinarySensorEntity):

@@ -26,6 +26,7 @@ async def async_get_config_entry_diagnostics(
         },
         "present": tracker.present,
         "last_seen": tracker.last_seen.isoformat() if tracker.last_seen else None,
+        "heard_by": tracker.place.name if tracker.place else None,
         "stale_adverts_rejected": tracker.stale_adverts,
         "unset_clock_adverts_rejected": tracker.unset_clock_adverts,
         "sighting": None
@@ -33,8 +34,8 @@ async def async_get_config_entry_diagnostics(
         else {
             "address": sighting.address,
             "rssi": sighting.rssi,
-            "scanner": sighting.scanner,
-            "area": sighting.area,
+            "scanner": sighting.place.scanner,
+            "area": sighting.place.area,
             "state": sighting.advert.state_name,
             "battery": sighting.advert.battery_level,
             "uwb": sighting.advert.uwb,

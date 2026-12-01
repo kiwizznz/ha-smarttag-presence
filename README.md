@@ -26,11 +26,18 @@ USENIX Security 2024, §3.1 and §3.3, and the uTag wiki
 | `binary_sensor.<tag>_battery` | `on` when the battery level is low or very low. |
 | `sensor.<tag>_heard_by` | The area of the scanner Home Assistant assigns the tag to (for example "Garage"), or the scanner's name if it has no area. See "How Heard by works". |
 | `sensor.<tag>_tag_state` | Whether the tag is connected to a phone or separated from its owner (just separated, separated, or separated for over a day). |
-| `sensor.<tag>_last_seen` | When the tag was last heard, to the minute. |
+| `sensor.<tag>_last_seen` | When the tag was last heard. It moves on at most every 5 minutes while the tag is present and is exact once it's away. Disabled by default. |
 | `sensor.<tag>_signal_strength` | RSSI in dBm. Disabled by default because it changes constantly. |
 
 The broadcast doesn't contain a battery percentage, button presses, a location or motion. Button
 presses only reach a phone over a connection to the tag, which this integration doesn't make.
+
+## When does a tag count as away?
+
+When it hasn't been heard for the **away time**, which is 10 minutes by default. Change it per tag
+under **Configure**, anywhere from 1 minute to 2 hours. The integration re-checks every 30
+seconds, so in practice presence turns off between 10 and 11 minutes after the tag leaves. It
+turns back on as soon as any scanner hears the tag again.
 
 ## How Heard by works
 
@@ -41,7 +48,8 @@ scanner's device.
 The choice is sticky, so a tag sitting still doesn't flip between rooms. Home Assistant smooths
 the signal strength, and a different scanner only takes over when it is at least 16 dB stronger
 (22 dB if it just lost the tag), or when the current scanner stops hearing it. A tag changes its
-address about every 15 minutes, which starts the choice over.
+address about every 15 minutes, which starts the choice over. A new room only shows once it has
+held for two checks in a row (30 seconds), so a brief hand-over doesn't flicker.
 
 - It gives a room, not a position. A tag in a room with no scanner shows the nearest room that has
   one.

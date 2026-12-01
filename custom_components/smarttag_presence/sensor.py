@@ -21,19 +21,15 @@ from .entity import SmartTagEntity
 from .tagcrypto import BATTERY_LEVELS, TAG_STATES
 from .tracker import TagTracker
 
+# Push-based: nothing is polled.
+PARALLEL_UPDATES = 0
+
 
 @dataclass(frozen=True, kw_only=True)
 class SmartTagSensorDescription(SensorEntityDescription):
     value_fn: Callable[[TagTracker], str | int | datetime | None]
     # False: the value only means something while the tag is in range.
     keep_when_away: bool = True
-
-
-def _last_seen(tracker: TagTracker) -> datetime | None:
-    # Minute resolution, so the state changes at most once a minute.
-    if (seen := tracker.last_seen) is None:
-        return None
-    return seen.replace(second=0, microsecond=0)
 
 
 SENSORS: tuple[SmartTagSensorDescription, ...] = (
@@ -48,7 +44,7 @@ SENSORS: tuple[SmartTagSensorDescription, ...] = (
     SmartTagSensorDescription(
         key="heard_by",
         translation_key="heard_by",
-        value_fn=lambda t: t.sighting.place if t.sighting else None,
+        value_fn=lambda t: t.place.name if t.place else None,
         keep_when_away=False,
     ),
     SmartTagSensorDescription(
@@ -74,7 +70,9 @@ SENSORS: tuple[SmartTagSensorDescription, ...] = (
         translation_key="last_seen",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=_last_seen,
+        # Changes every few minutes per tag; off by default to spare the recorder.
+        entity_registry_enabled_default=False,
+        value_fn=lambda t: t.last_seen_reported,
     ),
 )
 
@@ -102,7 +100,6 @@ class SmartTagSensor(SmartTagEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, object] | None:
-        if self.entity_description.key != "heard_by" or self.tracker.sighting is None:
+        if self.entity_description.key != "heard_by" or self.tracker.place is None:
             return None
-        sighting = self.tracker.sighting
-        return {"scanner": sighting.scanner, "area": sighting.area}
+        return {"scanner": self.tracker.place.scanner, "area": self.tracker.place.area}

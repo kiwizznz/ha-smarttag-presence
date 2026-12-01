@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from bluetooth_data_tools import monotonic_time_coarse
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import (
+    BluetoothCallbackReplay,
     BluetoothChange,
     BluetoothScanningMode,
     BluetoothServiceInfoBleak,
@@ -20,7 +21,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .const import REFRESH_INTERVAL, SERVICE_DATA_UUID, STARTUP_GRACE
+from .const import (
+    LAST_SEEN_MIN_STEP,
+    REFRESH_INTERVAL,
+    SERVICE_DATA_UUID,
+    STARTUP_GRACE,
+)
 from .tagcrypto import MAX_CLOCK_SKEW, TagAdvert, TagMatcher, parse_advert
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,6 +35,19 @@ _LOGGER = logging.getLogger(__name__)
 def _wall_time() -> float:
     """Current Unix time, separate so tests can pin it."""
     return dt_util.utcnow().timestamp()
+
+
+@dataclass(frozen=True)
+class Place:
+    """A scanner, and the area its device is in."""
+
+    scanner: str
+    area: str | None
+
+    @property
+    def name(self) -> str:
+        """The area if the scanner has one, else the scanner's name."""
+        return self.area or self.scanner
 
 
 @dataclass
@@ -40,24 +59,29 @@ class Sighting:
     rssi: int
     source: str
     monotonic: float
-    scanner: str
-    area: str | None
-
-    @property
-    def place(self) -> str:
-        """Where the tag was heard: the scanner's area if it has one, else the scanner name."""
-        return self.area or self.scanner
+    wall: datetime
+    place: Place
 
 
 class TagTracker:
     """Matches 0xFD5A adverts against one tag's keys and keeps its latest state."""
 
-    def __init__(self, hass: HomeAssistant, matcher: TagMatcher, away_after: int) -> None:
+    def __init__(
+        self, hass: HomeAssistant, matcher: TagMatcher, away_after: int, name: str = "SmartTag"
+    ) -> None:
         self.hass = hass
         self.away_after = away_after
         self.matcher = matcher
+        self.name = name
         self._started = monotonic_time_coarse()
         self.sighting: Sighting | None = None
+        # Where the tag is reported as heard. A change must hold for two refreshes in a row,
+        # because a tag's new address is first owned by whichever scanner hears it first.
+        self.place: Place | None = None
+        self._pending_place: Place | None = None
+        # "Last seen" as reported: at most every LAST_SEEN_MIN_STEP while present, exact on leaving.
+        self.last_seen_reported: datetime | None = None
+        self._was_present = False
         # Correctly signed adverts dropped because the tag's clock was too far from now.
         self.stale_adverts = 0
         # Of those, how many came from a tag whose clock was reset (new battery).
@@ -67,12 +91,14 @@ class TagTracker:
 
     @callback
     def async_start(self) -> None:
+        # No replay of cached adverts: the refresh below reads the same history in one pass.
         self._unsubs.append(
             bluetooth.async_register_callback(
                 self.hass,
                 self._async_on_advertisement,
                 {"service_data_uuid": SERVICE_DATA_UUID, "connectable": False},
                 BluetoothScanningMode.PASSIVE,
+                replay=BluetoothCallbackReplay.DISABLED,
             )
         )
         self._unsubs.append(
@@ -112,10 +138,8 @@ class TagTracker:
 
     @property
     def last_seen(self) -> datetime | None:
-        if self.sighting is None:
-            return None
-        age = monotonic_time_coarse() - self.sighting.monotonic
-        return dt_util.utcnow() - timedelta(seconds=max(age, 0))
+        """The exact time the tag was last heard."""
+        return self.sighting.wall if self.sighting is not None else None
 
     def _advert_from(self, info: BluetoothServiceInfoBleak) -> TagAdvert | None:
         data = info.service_data.get(SERVICE_DATA_UUID)
@@ -129,29 +153,32 @@ class TagTracker:
                 self.unset_clock_adverts += 1
                 if self.unset_clock_adverts == 1:
                     _LOGGER.warning(
-                        "This tag's clock was reset, probably by a new battery. It will be "
+                        "%s: the tag's clock was reset, probably by a new battery. It will be "
                         "recognised again once your phone has set it, usually within minutes "
-                        "of the phone being nearby"
+                        "of the phone being nearby",
+                        self.name,
                     )
             elif self.stale_adverts - self.unset_clock_adverts == 1:
                 _LOGGER.warning(
-                    "Ignoring a signed advert whose tag clock is more than %s hours from now; "
-                    "check Home Assistant's clock, or this may be a replayed recording",
+                    "%s: ignoring a signed advert whose tag clock is more than %s hours from "
+                    "now; check Home Assistant's clock, or this may be a replayed recording",
+                    self.name,
                     MAX_CLOCK_SKEW // 3600,
                 )
             return None
         return advert
 
-    def _describe_source(self, source: str) -> tuple[str, str | None]:
+    def _describe_source(self, source: str) -> Place:
         scanner = bluetooth.async_scanner_by_source(self.hass, source)
-        name = scanner.name if scanner else source
         area_name = None
-        device = dr.async_get(self.hass).async_get_device(
+        devices = dr.async_get(self.hass).async_get_devices(
             connections={(dr.CONNECTION_BLUETOOTH, source)}
         )
-        if device and device.area_id and (area := ar.async_get(self.hass).async_get_area(device.area_id)):
+        if (area_id := next((d.area_id for d in devices if d.area_id), None)) and (
+            area := ar.async_get(self.hass).async_get_area(area_id)
+        ):
             area_name = area.name
-        return name, area_name
+        return Place(scanner.name if scanner else source, area_name)
 
     @callback
     def _record(self, info: BluetoothServiceInfoBleak, advert: TagAdvert) -> None:
@@ -159,17 +186,13 @@ class TagTracker:
         if current is not None and info.time < current.monotonic:
             return
         if current is not None and current.source == info.source:
-            scanner, area = current.scanner, current.area
+            place = current.place
         else:
-            scanner, area = self._describe_source(info.source)
+            place = self._describe_source(info.source)
+        age = max(monotonic_time_coarse() - info.time, 0)
+        wall = dt_util.utc_from_timestamp(int(_wall_time() - age))
         self.sighting = Sighting(
-            advert=advert,
-            address=info.address,
-            rssi=info.rssi,
-            source=info.source,
-            monotonic=info.time,
-            scanner=scanner,
-            area=area,
+            advert, info.address, info.rssi, info.source, info.time, wall, place
         )
 
     @callback
@@ -179,6 +202,7 @@ class TagTracker:
         if (advert := self._advert_from(info)) is None:
             return
         self._record(info, advert)
+        self._update_derived(settle_place=False)
         self._async_notify()
 
     @callback
@@ -187,7 +211,40 @@ class TagTracker:
         for info in bluetooth.async_discovered_service_info(self.hass, connectable=False):
             if (advert := self._advert_from(info)) is not None:
                 self._record(info, advert)
+        self._update_derived(settle_place=True)
         self._async_notify()
+
+    @callback
+    def _update_derived(self, settle_place: bool) -> None:
+        """Update the debounced place and the reported last-seen time."""
+        present = self.present
+        if present != self._was_present:
+            self._was_present = present
+            if present:
+                _LOGGER.debug("%s: present, heard by %s", self.name, self.sighting.place.name)
+            else:
+                _LOGGER.debug("%s: away, not heard for %s s", self.name, self.away_after)
+
+        if self.sighting is not None:
+            candidate = self.sighting.place
+            if self.place is None:
+                self.place = candidate
+            elif candidate == self.place:
+                self._pending_place = None
+            elif settle_place:
+                if candidate == self._pending_place:
+                    self.place, self._pending_place = candidate, None
+                else:
+                    self._pending_place = candidate
+
+        seen = self.last_seen
+        reported = self.last_seen_reported
+        if seen is not None and (
+            reported is None
+            or not present
+            or seen - reported >= timedelta(seconds=LAST_SEEN_MIN_STEP)
+        ):
+            self.last_seen_reported = seen
 
     @callback
     def _async_notify(self) -> None:

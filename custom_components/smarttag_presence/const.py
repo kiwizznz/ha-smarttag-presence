@@ -27,3 +27,7 @@ REFRESH_INTERVAL = 30
 
 # After a restart, keep the restored state this long before reporting "away".
 STARTUP_GRACE = 120
+
+# While a tag is present, "last seen" moves on at most this often (seconds). It is exact once the
+# tag is away. This keeps the recorder from storing a row every minute for every tag.
+LAST_SEEN_MIN_STEP = 300
