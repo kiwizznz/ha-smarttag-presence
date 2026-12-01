@@ -1,0 +1,4 @@
+pytest-homeassistant-custom-component==0.13.375
+dbus-fast==5.0.22
+aiousbwatcher==1.1.2
+serialx==1.11.0

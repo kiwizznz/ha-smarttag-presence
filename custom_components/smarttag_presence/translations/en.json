@@ -1,0 +1,98 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a SmartTag",
+        "description": "Home Assistant needs three values from the tag's SmartThings record to recognise its Bluetooth broadcasts. Open {portal_url}, go to Devices, pick the tag and choose Raw JSON. Paste all of it, or copy the three values by hand.",
+        "menu_options": {
+          "paste": "Paste the tag's Raw JSON",
+          "manual": "Type the values in"
+        }
+      },
+      "paste": {
+        "title": "Paste the Raw JSON",
+        "description": "At {portal_url}, open Devices, pick the tag, choose Raw JSON and copy all of it.",
+        "data": {
+          "raw_json": "Raw JSON"
+        }
+      },
+      "manual": {
+        "title": "Type the values in",
+        "description": "Copy these from the tag's Raw JSON: bleD2D.encryptionKey, bleD2D.metadata.privacyIdSeed and bleD2D.metadata.privacyIdInitialVector.",
+        "data": {
+          "name": "Name",
+          "encryption_key": "Encryption key (encryptionKey)",
+          "privacy_id_seed": "Privacy ID seed (privacyIdSeed)",
+          "privacy_id_iv": "Privacy ID initial vector (privacyIdInitialVector)",
+          "pool_size": "Privacy ID pool size (privacyIdPoolSize)"
+        }
+      },
+      "pick": {
+        "title": "Choose tags",
+        "description": "That JSON holds more than one tag. Each tag you choose is added as its own device.",
+        "data": {
+          "tags": "Tags"
+        }
+      },
+      "reconfigure": {
+        "title": "Update the tag's keys",
+        "description": "Paste the tag's current Raw JSON from {portal_url}. Use this after the tag has been reset or added to SmartThings again.",
+        "data": {
+          "raw_json": "Raw JSON"
+        }
+      }
+    },
+    "error": {
+      "invalid_json": "That isn't the Raw JSON of a tag, or its keys could not be decoded.",
+      "no_keys": "No tag keys were found. Copy the whole Raw JSON of a SmartTag.",
+      "one_tag_only": "Paste the Raw JSON of this one tag only.",
+      "invalid_keys": "One of the values could not be decoded. Check that each was copied in full."
+    },
+    "abort": {
+      "already_configured": "These tags are already added.",
+      "wrong_tag": "That Raw JSON belongs to a different tag.",
+      "reconfigure_successful": "The tag's keys were updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "SmartTag options",
+        "data": {
+          "away_after": "Count as away after (seconds without hearing it)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_level": {
+        "name": "Battery level",
+        "state": {
+          "very_low": "Very low",
+          "low": "Low",
+          "medium": "Medium",
+          "full": "Full"
+        }
+      },
+      "heard_by": {
+        "name": "Heard by"
+      },
+      "tag_state": {
+        "name": "Tag state",
+        "state": {
+          "premature_lost": "Just separated",
+          "lost": "Separated",
+          "overmature_lost": "Separated for over a day",
+          "paired": "Paired, not connected",
+          "connected": "Connected to a device",
+          "connected_two": "Connected to two devices",
+          "unknown": "Unknown"
+        }
+      },
+      "last_seen": {
+        "name": "Last seen"
+      }
+    }
+  }
+}

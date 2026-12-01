@@ -1,0 +1,17 @@
+{
+  "domain": "smarttag_presence",
+  "name": "SmartTag Presence",
+  "codeowners": [
+    "@kiwizznz"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
+  "documentation": "https://github.com/kiwizznz/ha-smarttag-presence",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/kiwizznz/ha-smarttag-presence/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
