@@ -14,6 +14,9 @@
         "description": "At [SmartThings Advanced]({portal_url}), open Devices, pick the tag, choose Raw JSON > View, then select all of it and copy. Text around the JSON is ignored.",
         "data": {
           "raw_json": "Raw JSON"
+        },
+        "data_description": {
+          "raw_json": "Everything in the tag's Raw JSON window. Any text around the JSON is ignored."
         }
       },
       "manual": {
@@ -25,6 +28,13 @@
           "privacy_id_seed": "Privacy ID seed (privacyIdSeed)",
           "privacy_id_iv": "Privacy ID initial vector (privacyIdInitialVector)",
           "pool_size": "Privacy ID pool size (privacyIdPoolSize)"
+        },
+        "data_description": {
+          "name": "Shown as the device name in Home Assistant.",
+          "encryption_key": "From bleD2D > encryptionKey: 44 characters, ending in =.",
+          "privacy_id_seed": "From bleD2D > metadata > privacyIdSeed: 12 characters, usually starting AAAAAA.",
+          "privacy_id_iv": "From bleD2D > metadata > privacyIdInitialVector: 24 characters, ending in ==.",
+          "pool_size": "From bleD2D > metadata > privacyIdPoolSize, usually 2000."
         }
       },
       "pick": {
@@ -32,6 +42,9 @@
         "description": "That JSON holds more than one tag. Each tag you choose is added as its own device.",
         "data": {
           "tags": "Tags"
+        },
+        "data_description": {
+          "tags": "Each tag you choose is added as its own device."
         }
       },
       "reconfigure": {
@@ -39,6 +52,9 @@
         "description": "Paste the tag's current Raw JSON from [SmartThings Advanced]({portal_url}). Use this after the tag has been reset or added to SmartThings again.",
         "data": {
           "raw_json": "Raw JSON"
+        },
+        "data_description": {
+          "raw_json": "Everything in the tag's Raw JSON window. Any text around the JSON is ignored."
         }
       }
     },
@@ -60,6 +76,9 @@
         "title": "SmartTag options",
         "data": {
           "away_after": "Count as away after (seconds without hearing it)"
+        },
+        "data_description": {
+          "away_after": "How long a tag can go unheard before it counts as away. The integration checks every 30 seconds."
         }
       }
     }
@@ -93,6 +112,11 @@
       "last_seen": {
         "name": "Last seen"
       }
+    }
+  },
+  "exceptions": {
+    "invalid_stored_keys": {
+      "message": "The stored keys for this tag can't be decoded ({error}). Use Reconfigure to paste the tag's Raw JSON again."
     }
   }
 }

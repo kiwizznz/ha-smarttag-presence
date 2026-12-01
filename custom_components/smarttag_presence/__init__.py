@@ -14,6 +14,7 @@ from .const import (
     CONF_PRIVACY_ID_IV,
     CONF_PRIVACY_ID_SEED,
     DEFAULT_AWAY_AFTER,
+    DOMAIN,
 )
 from .tagcrypto import InvalidTagKeys, TagKeys, TagMatcher
 from .tracker import TagTracker
@@ -33,7 +34,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartTagConfigEntry) -> 
             entry.data.get(CONF_POOL_SIZE),
         )
     except InvalidTagKeys as err:
-        raise ConfigEntryError(f"The stored tag keys are not valid: {err}") from err
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_stored_keys",
+            translation_placeholders={"error": str(err)},
+        ) from err
 
     # Building the ID pool is 2000 AES operations, so keep it off the event loop.
     matcher = await hass.async_add_executor_job(TagMatcher, keys)

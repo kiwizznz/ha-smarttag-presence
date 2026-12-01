@@ -373,3 +373,31 @@ async def test_unload(hass: HomeAssistant, clock: Clock, entry: MockConfigEntry)
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_invalid_stored_keys_give_a_translated_error(hass: HomeAssistant, clock: Clock) -> None:
+    bad = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=DEVICE_ID,
+        title="Car tag",
+        data={"encryption_key": "AAEC", "privacy_id_seed": SEED, "privacy_id_iv": IV},
+    )
+    bad.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(bad.entry_id)
+    assert bad.state is ConfigEntryState.SETUP_ERROR
+    assert bad.error_reason_translation_key == "invalid_stored_keys"
+
+
+async def test_changing_away_time_reloads(
+    hass: HomeAssistant, clock: Clock, entry: MockConfigEntry
+) -> None:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {"away_after": 120})
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.away_after == 120
+
+    inject(clock, ADVERT_HEX)
+    await hass.async_block_till_done()
+    await tick(hass, clock, 150)
+    assert hass.states.get(PRESENCE).state == STATE_OFF

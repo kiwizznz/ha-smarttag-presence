@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
+import probatio
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
     ConfigFlow,
@@ -48,17 +48,17 @@ from .tagcrypto import (
     tag_records_from_json,
 )
 
-PASTE_SCHEMA = vol.Schema(
-    {vol.Required(CONF_RAW_JSON): TextSelector(TextSelectorConfig(multiline=True))}
+PASTE_SCHEMA = probatio.Schema(
+    {probatio.Required(CONF_RAW_JSON): TextSelector(TextSelectorConfig(multiline=True))}
 )
-MANUAL_SCHEMA = vol.Schema(
+MANUAL_SCHEMA = probatio.Schema(
     {
-        vol.Required(CONF_NAME): str,
-        vol.Required(CONF_ENCRYPTION_KEY): str,
-        vol.Required(CONF_PRIVACY_ID_SEED): str,
-        vol.Required(CONF_PRIVACY_ID_IV): str,
-        vol.Optional(CONF_POOL_SIZE, default=DEFAULT_POOL_SIZE): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=65535)
+        probatio.Required(CONF_NAME): str,
+        probatio.Required(CONF_ENCRYPTION_KEY): str,
+        probatio.Required(CONF_PRIVACY_ID_SEED): str,
+        probatio.Required(CONF_PRIVACY_ID_IV): str,
+        probatio.Optional(CONF_POOL_SIZE, default=DEFAULT_POOL_SIZE): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=65535)
         ),
     }
 )
@@ -186,9 +186,9 @@ class SmartTagConfigFlow(ConfigFlow, domain=DOMAIN):
         ]
         return self.async_show_form(
             step_id="pick",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_TAGS, default=list(self._records)): SelectSelector(
+                    probatio.Required(CONF_TAGS, default=list(self._records)): SelectSelector(
                         SelectSelectorConfig(options=options, multiple=True)
                     )
                 }
@@ -259,9 +259,9 @@ class SmartTagOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data={CONF_AWAY_AFTER: int(user_input[CONF_AWAY_AFTER])})
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_AWAY_AFTER,
                     default=self.config_entry.options.get(CONF_AWAY_AFTER, DEFAULT_AWAY_AFTER),
                 ): NumberSelector(

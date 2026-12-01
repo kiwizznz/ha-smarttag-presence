@@ -186,3 +186,28 @@ def test_records_with_text_around_the_json() -> None:
 def test_records_bad_json() -> None:
     with pytest.raises(InvalidTagKeys):
         tag_records_from_json("{not json")
+
+
+@pytest.mark.parametrize("pool_size", ["many", 0, 70000])
+def test_invalid_pool_size(pool_size: object) -> None:
+    with pytest.raises(InvalidTagKeys):
+        TagKeys.from_strings(KEY, SEED, IV, pool_size)  # type: ignore[arg-type]
+
+
+def test_pool_size_from_other_fields() -> None:
+    device = device_json()
+    del device["bleD2D"]["metadata"]["privacyIdPoolSize"]
+    device["bleD2D"]["metadata"]["pidPoolSize"] = {"currentPidPoolSize": 1500}
+    assert tag_records_from_json(json.dumps(device))[0].pool_size == 1500
+    device["bleD2D"]["metadata"]["pidPoolSize"] = {"currentPidPoolSize": "lots"}
+    assert tag_records_from_json(json.dumps(device))[0].pool_size == 2000
+
+
+def test_records_ignore_odd_shapes() -> None:
+    odd = [["not", "a", "device"], {"label": "x", "bleD2D": "not an object"}, device_json()]
+    assert [r.name for r in tag_records_from_json(json.dumps(odd))] == ["Car tag"]
+
+
+def test_records_text_with_braces_but_no_json() -> None:
+    with pytest.raises(InvalidTagKeys):
+        tag_records_from_json("Raw JSON {this is not json} Close")

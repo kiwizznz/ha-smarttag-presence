@@ -36,6 +36,17 @@ USENIX Security 2024, §3.1 and §3.3, and the uTag wiki
 The broadcast doesn't contain a battery percentage, button presses, a location or motion. Button
 presses only reach a phone over a connection to the tag, which this integration doesn't make.
 
+## What you can use it for
+
+- **Is the car home?** Put a tag in the car; its presence turns off about 10 minutes after you
+  drive away. Combine it with a charger's "plugged in" state for an instant "home".
+- **Left something behind?** Get a reminder when you've left home but the tag on your keys or bag
+  is still heard there.
+- **Which room is it in?** With Bluetooth proxies around the house, **Heard by** gives the room of
+  a bag, a bike or a pet's collar.
+- **Battery reminders.** Each tag reports a low battery, so you can replace CR2032s before a tag
+  goes quiet.
+
 ## When does a tag count as away?
 
 When it hasn't been heard for the **away time**, which is 10 minutes by default. Change it per tag
@@ -134,6 +145,62 @@ you can choose which ones to add.
 **Configure** changes how long a tag must go unheard before it counts as away. **Reconfigure**
 takes a fresh Raw JSON if a tag is reset or added to SmartThings again, because its keys change.
 
+## Automation examples
+
+Replace the entity IDs with your own: they come from each tag's name and appear on its device page.
+
+Notify when the car leaves home:
+
+```yaml
+automation:
+  - alias: "Car left home"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.car
+        from: "on"
+        to: "off"
+    actions:
+      - action: notify.notify
+        data:
+          message: "The car has left home."
+```
+
+Remind you if you've gone out without your keys. This waits longer than the keys' away time, so
+it doesn't fire while the tag is still counting down after you leave with it:
+
+```yaml
+  - alias: "Keys left at home"
+    triggers:
+      - trigger: state
+        entity_id: person.you
+        to: "not_home"
+        for: "00:12:00"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.keys
+        state: "on"
+    actions:
+      - action: notify.mobile_app_your_phone
+        data:
+          message: "Your keys are still at home."
+```
+
+Warn when any tag's battery is low:
+
+```yaml
+  - alias: "SmartTag battery low"
+    triggers:
+      - trigger: state
+        entity_id:
+          - binary_sensor.car_battery
+          - binary_sensor.keys_battery
+        to: "on"
+    actions:
+      - action: persistent_notification.create
+        data:
+          message: "{{ trigger.to_state.name }} is low. Time for a new CR2032."
+```
+
 ## Notes
 
 - A tag broadcasts every few seconds in every state. The integration reacts as soon as Home
@@ -147,6 +214,41 @@ takes a fresh Raw JSON if a tag is reset or added to SmartThings again, because 
   Assistant's log says when this is happening, and diagnostics count the ignored broadcasts.
 - The meaning of tag states 4 and 5 differs between sources. This integration follows Yu et al.
   (4 = paired, 5 = connected to one device).
+
+## Troubleshooting
+
+- **A tag never shows as present.**
+  - Check that Bluetooth works in Home Assistant (Settings > Devices & services > Bluetooth), and
+    that your ESPHome proxies are online and in range of the tag.
+  - Check that you pasted the Raw JSON of the right tag.
+  - If you've just changed its battery, keep your phone near the tag for a few minutes so it can
+    reset the tag's clock.
+  - Look in the Home Assistant log for a SmartTag Presence warning about the tag's clock. One that
+    says the clock is hours from now usually means Home Assistant's own clock is wrong.
+- **Heard by shows a scanner's name instead of a room.** Give that scanner's device an area:
+  Settings > Devices, then the ESPHome proxy or the host's Bluetooth adapter.
+- **Heard by shows the wrong room.** Home Assistant keeps a tag with the scanner that has it until
+  another is clearly stronger (see "How Heard by works"). A room without a scanner shows the
+  nearest room that has one, so adding a proxy there helps.
+- **Presence turns off while the tag is home.** The tag is at the edge of your scanners' range.
+  Add a proxy nearer to it, or raise the away time under Configure.
+- **"The stored keys for this tag can't be decoded".** Use Reconfigure and paste the tag's Raw
+  JSON again.
+- **Reporting a problem.** Download the tag's diagnostics from its device page; the keys are
+  removed from it. For more detail, turn on debug logging:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.smarttag_presence: debug
+  ```
+
+## Remove it
+
+1. Go to Settings > Devices & services > SmartTag Presence. For each tag, open its **⋮** menu and
+   choose **Delete**. This removes the tag's device, its entities and its stored keys.
+2. In HACS, open **SmartTag Presence**, then **⋮** > **Remove**, and restart Home Assistant. If
+   you installed it by hand, delete `custom_components/smarttag_presence` instead.
 
 ## Use it responsibly
 
@@ -175,6 +277,7 @@ The test harness on PyPI targets 2026.10. To run the suite on 2026.11, install
 `homeassistant==2026.11.3` with `--no-deps` plus its core and Bluetooth requirements, and
 `import homeassistant` before pytest starts. HA 2026.11 has to alias httpx first.
 
-The key derivation is checked against known-answer values computed separately with `openssl`.
+The code passes `mypy --strict`. The key derivation is checked against known-answer values
+computed separately with `openssl`.
 The config flow and entities are tested in Home Assistant's test harness, with adverts fed through
 its Bluetooth manager.

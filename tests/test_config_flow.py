@@ -187,3 +187,21 @@ async def test_reconfigure_wrong_tag(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_tag"
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("{not json", "invalid_json"),
+        (json.dumps({"deviceId": "x", "label": "Lamp"}), "no_keys"),
+        (json.dumps([device_json(), device_json("Keys", "keys-id", key=KEYS2)]), "one_tag_only"),
+    ],
+)
+async def test_reconfigure_errors(hass: HomeAssistant, text: str, error: str) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DEVICE_ID, title="Car tag",
+                            data={CONF_ENCRYPTION_KEY: KEY})
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"raw_json": text})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": error}

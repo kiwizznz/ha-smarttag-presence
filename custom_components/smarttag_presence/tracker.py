@@ -220,7 +220,7 @@ class TagTracker:
         present = self.present
         if present != self._was_present:
             self._was_present = present
-            if present:
+            if present and self.sighting is not None:
                 _LOGGER.debug("%s: present, heard by %s", self.name, self.sighting.place.name)
             else:
                 _LOGGER.debug("%s: away, not heard for %s s", self.name, self.away_after)

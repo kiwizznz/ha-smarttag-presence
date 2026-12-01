@@ -1,0 +1,33 @@
+{
+  "entity": {
+    "sensor": {
+      "battery_level": {
+        "default": "mdi:battery",
+        "state": {
+          "very_low": "mdi:battery-10",
+          "low": "mdi:battery-30",
+          "medium": "mdi:battery-60",
+          "full": "mdi:battery"
+        }
+      },
+      "heard_by": {
+        "default": "mdi:map-marker-radius"
+      },
+      "tag_state": {
+        "default": "mdi:tag",
+        "state": {
+          "premature_lost": "mdi:tag-off-outline",
+          "lost": "mdi:tag-off",
+          "overmature_lost": "mdi:tag-off",
+          "paired": "mdi:tag-outline",
+          "connected": "mdi:tag-check",
+          "connected_two": "mdi:tag-multiple",
+          "unknown": "mdi:tag-outline"
+        }
+      },
+      "last_seen": {
+        "default": "mdi:clock-check-outline"
+      }
+    }
+  }
+}
