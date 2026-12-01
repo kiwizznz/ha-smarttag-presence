@@ -112,6 +112,10 @@ takes a fresh Raw JSON if a tag is reset or added to SmartThings again, because 
   passes on adverts that changed.
 - After a restart, presence keeps its previous state for up to 2 minutes while the scanners report
   in, so it doesn't flash "away".
+- A new battery restarts a tag's clock from zero (it reads as July 2020) until your phone sets it
+  again. Such a tag still counts as present. For those broadcasts, recordings are caught by
+  comparing them with the newest broadcast Home Assistant has seen from that tag, rather than with
+  real time. Diagnostics show `tag_clock_unset`.
 - The meaning of tag states 4 and 5 differs between sources. This integration follows Yu et al.
   (4 = paired, 5 = connected to one device).
 

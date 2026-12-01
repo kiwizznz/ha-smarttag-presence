@@ -23,6 +23,7 @@ from .conftest import (
     IV,
     KEY,
     OTHER_POOL_ADVERT_HEX,
+    RESET_CLOCK_ADVERT_HEX,
     SEED,
     device_json,
 )
@@ -119,6 +120,15 @@ def test_tampered_advert_rejected(keys: TagKeys) -> None:
 def test_clock_must_be_current(keys: TagKeys, offset: int, expected: bool) -> None:
     advert = parse_advert(bytes.fromhex(ADVERT_HEX))
     assert TagMatcher(keys).matches(advert, ADVERT_TIME + offset) is expected
+
+
+def test_reset_clock_after_battery_change(keys: TagKeys) -> None:
+    advert = parse_advert(bytes.fromhex(RESET_CLOCK_ADVERT_HEX))
+    assert advert.clock_unset
+    assert advert.aging_counter == 0x000123
+    assert not parse_advert(bytes.fromhex(ADVERT_HEX)).clock_unset
+    # Years from real time, but accepted: the tracker guards these against running backwards.
+    assert TagMatcher(keys).matches(advert, ADVERT_TIME)
 
 
 def test_signature_alone_matches_when_pool_changes() -> None:

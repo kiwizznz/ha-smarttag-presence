@@ -21,7 +21,13 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import REFRESH_INTERVAL, SERVICE_DATA_UUID, STARTUP_GRACE
-from .tagcrypto import MAX_CLOCK_SKEW, TagAdvert, TagMatcher, parse_advert
+from .tagcrypto import (
+    MAX_CLOCK_SKEW,
+    REPLAY_WINDOW_INTERVALS,
+    TagAdvert,
+    TagMatcher,
+    parse_advert,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,8 +64,11 @@ class TagTracker:
         self.matcher = matcher
         self._started = monotonic_time_coarse()
         self.sighting: Sighting | None = None
-        # Correctly signed adverts dropped because the tag's clock was too far from now.
+        # Correctly signed adverts dropped because the tag's clock was too far from now, or ran
+        # backwards while unset.
         self.stale_adverts = 0
+        # Newest counter seen while the tag's clock is unset (after a battery change).
+        self._unset_clock_high: int | None = None
         self._listeners: list[CALLBACK_TYPE] = []
         self._unsubs: list[CALLBACK_TYPE] = []
 
@@ -130,6 +139,13 @@ class TagTracker:
                     MAX_CLOCK_SKEW // 3600,
                 )
             return None
+        if advert.clock_unset:
+            # No real time to compare with, so compare with the newest advert seen from this tag.
+            high = self._unset_clock_high
+            if high is not None and advert.aging_counter < high - REPLAY_WINDOW_INTERVALS:
+                self.stale_adverts += 1
+                return None
+            self._unset_clock_high = max(high or 0, advert.aging_counter)
         return advert
 
     def _describe_source(self, source: str) -> tuple[str, str | None]:

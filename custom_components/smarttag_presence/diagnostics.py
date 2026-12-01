@@ -40,6 +40,7 @@ async def async_get_config_entry_diagnostics(
             "e2e_encryption": sighting.advert.e2e_encryption,
             "region": sighting.advert.region,
             "aging_time": sighting.advert.aging_time,
+            "tag_clock_unset": sighting.advert.clock_unset,
             "privacy_id_in_pool": tracker.matcher.in_pool(sighting.advert),
         },
     }

@@ -17,6 +17,10 @@ DEVICE_ID = "11111111-2222-3333-4444-555555555555"
 ADVERT_HEX = "12cc6e036d78f23f7b7fa80bc5000000dc0ce7e1"
 # Pool entry 2, state 0x11, counter 0x036ecd, byte 12 0xc6, signature computed with openssl.
 OTHER_POOL_ADVERT_HEX = "11cd6e0308933391e8f36ea6c60000003b4496b6"
+# Signed adverts from a tag whose clock restarted after a battery change: counters 0x000123 and
+# 0x000110 (19 intervals earlier), computed with openssl.
+RESET_CLOCK_ADVERT_HEX = "15230100b1901ed685b7f167c700000077317031"
+RESET_CLOCK_OLDER_ADVERT_HEX = "15100100b1901ed685b7f167c70000008d111e4d"
 # Unix time inside the 15-minute interval of counter 0x036ecc (1 Dec 2026, 11:07:30 UTC).
 ADVERT_TIME = 1593648000 + 0x036ECC * 900 + 450
 
