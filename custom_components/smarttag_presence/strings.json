@@ -103,10 +103,14 @@
           "premature_lost": "Just separated",
           "lost": "Separated",
           "overmature_lost": "Separated for over a day",
-          "paired": "Paired, not connected",
-          "connected": "Connected to a device",
+          "connected": "Connected",
           "connected_two": "Connected to two devices",
           "unknown": "Unknown"
+        },
+        "state_attributes": {
+          "raw_state": {
+            "name": "Raw state"
+          }
         }
       },
       "last_seen": {

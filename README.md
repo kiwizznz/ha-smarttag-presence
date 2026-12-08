@@ -29,7 +29,7 @@ USENIX Security 2024, §3.1 and §3.3, and the uTag wiki
 | `sensor.<tag>_battery_level` | `very_low`, `low`, `medium` or `full`. The tag broadcasts only these four levels, not a percentage. |
 | `binary_sensor.<tag>_battery` | `on` when the battery level is low or very low. |
 | `sensor.<tag>_heard_by` | The area of the scanner Home Assistant assigns the tag to (for example "Garage"), or the scanner's name if it has no area. See "How Heard by works". |
-| `sensor.<tag>_tag_state` | Whether the tag is connected to a phone or separated from its owner (just separated, separated, or separated for over a day). |
+| `sensor.<tag>_tag_state` | Whether the tag is connected to a device (one or two) or separated from its owner (just separated, separated, or separated for over a day). The `raw_state` attribute has the number the tag broadcast. |
 | `sensor.<tag>_last_seen` | When the tag was last heard. It moves on at most every 5 minutes while the tag is present and is exact once it's away. Disabled by default. |
 | `sensor.<tag>_signal_strength` | RSSI in dBm. Disabled by default because it changes constantly. |
 
@@ -212,8 +212,11 @@ Warn when any tag's battery is low:
   the clock again, the tag's broadcasts are ignored, because without real time to check against, a
   recording could be replayed. With the phone nearby this took under 8 minutes in testing. Home
   Assistant's log says when this is happening, and diagnostics count the ignored broadcasts.
-- The meaning of tag states 4 and 5 differs between sources. This integration follows Yu et al.
-  (4 = paired, 5 = connected to one device).
+- Tag states 4 and 5 both mean "connected to one device", and both show as **Connected**. Sources
+  differ on what separates them. Tags held connected by their owner's own phone have been seen
+  reporting either one (thanks to [issue #1](https://github.com/kiwizznz/ha-smarttag-presence/issues/1) for the first
+  report), so `raw_state` keeps the number
+  for anyone who wants to look further.
 
 ## Troubleshooting
 

@@ -25,6 +25,8 @@ from .conftest import (
     OTHER_POOL_ADVERT_HEX,
     RESET_CLOCK_ADVERT_HEX,
     SEED,
+    STATE4_ADVERT_HEX,
+    STATE5_ADVERT_HEX,
     device_json,
 )
 
@@ -211,3 +213,11 @@ def test_records_ignore_odd_shapes() -> None:
 def test_records_text_with_braces_but_no_json() -> None:
     with pytest.raises(InvalidTagKeys):
         tag_records_from_json("Raw JSON {this is not json} Close")
+
+
+@pytest.mark.parametrize(("payload", "raw"), [(STATE4_ADVERT_HEX, 4), (STATE5_ADVERT_HEX, 5)])
+def test_states_4_and_5_are_both_connected(keys: TagKeys, payload: str, raw: int) -> None:
+    advert = parse_advert(bytes.fromhex(payload))
+    assert advert.state == raw
+    assert advert.state_name == "connected"
+    assert TagMatcher(keys).matches(advert, ADVERT_TIME)

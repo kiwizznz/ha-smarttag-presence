@@ -40,6 +40,8 @@ from .conftest import (
     OTHER_POOL_ADVERT_HEX,
     RESET_CLOCK_ADVERT_HEX,
     SEED,
+    STATE4_ADVERT_HEX,
+    STATE5_ADVERT_HEX,
 )
 
 pytestmark = pytest.mark.usefixtures("ha_ready")
@@ -401,3 +403,20 @@ async def test_changing_away_time_reloads(
     await hass.async_block_till_done()
     await tick(hass, clock, 150)
     assert hass.states.get(PRESENCE).state == STATE_OFF
+
+
+async def test_tag_state_connected_with_raw_value(
+    hass: HomeAssistant, clock: Clock, entry: MockConfigEntry
+) -> None:
+    inject(clock, STATE5_ADVERT_HEX)
+    await hass.async_block_till_done()
+    state = hass.states.get(TAG_STATE)
+    assert state.state == "connected"
+    assert state.attributes["raw_state"] == 5
+
+    clock.now += 1
+    inject(clock, STATE4_ADVERT_HEX, address="4A:00:00:00:00:44")
+    await hass.async_block_till_done()
+    state = hass.states.get(TAG_STATE)
+    assert state.state == "connected"
+    assert state.attributes["raw_state"] == 4

@@ -45,11 +45,14 @@ MAX_CLOCK_SKEW = 2 * 3600
 UNSET_CLOCK_LIMIT = (1704067200 - AGING_EPOCH) // AGING_INTERVAL
 
 BATTERY_LEVELS = ("very_low", "low", "medium", "full")
+# States 4 and 5 are both "connected to one device". Sources disagree on what separates them, and
+# tags held connected by their owner's own phone have been seen reporting either, so they share a
+# name; the raw value is kept as an attribute.
 TAG_STATES = {
     1: "premature_lost",
     2: "lost",
     3: "overmature_lost",
-    4: "paired",
+    4: "connected",
     5: "connected",
     6: "connected_two",
 }

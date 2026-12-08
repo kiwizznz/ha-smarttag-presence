@@ -19,7 +19,6 @@
           "premature_lost": "mdi:tag-off-outline",
           "lost": "mdi:tag-off",
           "overmature_lost": "mdi:tag-off",
-          "paired": "mdi:tag-outline",
           "connected": "mdi:tag-check",
           "connected_two": "mdi:tag-multiple",
           "unknown": "mdi:tag-outline"

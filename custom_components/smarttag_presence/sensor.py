@@ -61,7 +61,7 @@ SENSORS: tuple[SmartTagSensorDescription, ...] = (
         key="tag_state",
         translation_key="tag_state",
         device_class=SensorDeviceClass.ENUM,
-        options=[*TAG_STATES.values(), "unknown"],
+        options=[*dict.fromkeys(TAG_STATES.values()), "unknown"],
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda t: t.sighting.advert.state_name if t.sighting else None,
     ),
@@ -100,6 +100,10 @@ class SmartTagSensor(SmartTagEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, object] | None:
-        if self.entity_description.key != "heard_by" or self.tracker.place is None:
-            return None
-        return {"scanner": self.tracker.place.scanner, "area": self.tracker.place.area}
+        key = self.entity_description.key
+        if key == "heard_by" and self.tracker.place is not None:
+            return {"scanner": self.tracker.place.scanner, "area": self.tracker.place.area}
+        if key == "tag_state" and self.tracker.sighting is not None:
+            # The state number from the advert, e.g. to tell 4 and 5 apart.
+            return {"raw_state": self.tracker.sighting.advert.state}
+        return None

@@ -13,5 +13,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/kiwizznz/ha-smarttag-presence/issues",
   "requirements": [],
-  "version": "0.1.2"
+  "version": "0.1.3"
 }

@@ -20,6 +20,9 @@ OTHER_POOL_ADVERT_HEX = "11cd6e0308933391e8f36ea6c60000003b4496b6"
 # A signed advert from a tag whose clock restarted after a battery change (counter 0x000123),
 # computed with openssl.
 RESET_CLOCK_ADVERT_HEX = "15230100b1901ed685b7f167c700000077317031"
+# The ADVERT_HEX advert with tag state 4 and with tag state 5 (both "connected"), signed with openssl.
+STATE4_ADVERT_HEX = "14cc6e036d78f23f7b7fa80bc5000000b95c112c"
+STATE5_ADVERT_HEX = "15cc6e036d78f23f7b7fa80bc5000000be5dfb60"
 # Unix time inside the 15-minute interval of counter 0x036ecc (1 Dec 2026, 11:07:30 UTC).
 ADVERT_TIME = 1593648000 + 0x036ECC * 900 + 450
 
